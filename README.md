@@ -113,3 +113,9 @@ data_from_json = StarrailInfoParsed.parse_raw(json_data)
 print(type(data_from_pickle))
 print(type(data_from_json))
 ```
+
+## 联系 · Contact
+
+问题和建议请提 [Issue](https://github.com/Link2theWorld/Myntra-core/issues)，也欢迎 Pull Request；其他事情请发邮件到 [i@fand.dev](mailto:i@fand.dev)。
+
+Questions and suggestions: open an [issue](https://github.com/Link2theWorld/Myntra-core/issues); pull requests are welcome. Anything else: [i@fand.dev](mailto:i@fand.dev).
