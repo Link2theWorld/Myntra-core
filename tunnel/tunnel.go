@@ -50,6 +50,9 @@ var (
 	ruleProviders map[string]P.RuleProvider
 	configMux     sync.RWMutex
 
+	// FailClosed rejects a flow that no rule can carry instead of sending it DIRECT.
+	FailClosed atomic.Bool
+
 	// for compatibility, lazy init
 	tcpQueue  chan C.ConnContext
 	tcpInOnce sync.Once
@@ -686,6 +689,9 @@ func match(metadata *C.Metadata, helper C.RuleMatchHelper) (C.Proxy, C.Rule, err
 
 				if metadata.NetWork == C.UDP && !adapter.SupportUDP() {
 					log.Debugln("%s UDP is not supported", adapter.Name())
+					if FailClosed.Load() {
+						return rejectFlow(rule)
+					}
 					continue
 				}
 
@@ -709,8 +715,20 @@ func match(metadata *C.Metadata, helper C.RuleMatchHelper) (C.Proxy, C.Rule, err
 			log.Debugln("[Rule] rematch proxy %s update metadata to rematch-name=%q sub-rule=%q", rematchProxy.Name(), metadata.InName, metadata.SpecialRules)
 			continue
 		}
+		if FailClosed.Load() {
+			return rejectFlow(nil)
+		}
 		return proxies["DIRECT"], nil, nil
 	}
+}
+
+var errNoCarrier = errors.New("no rule can carry this flow")
+
+func rejectFlow(rule C.Rule) (C.Proxy, C.Rule, error) {
+	if reject, ok := proxies["REJECT"]; ok {
+		return reject, rule, nil
+	}
+	return nil, rule, errNoCarrier
 }
 
 func getRules(metadata *C.Metadata) []C.Rule {

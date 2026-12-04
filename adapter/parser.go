@@ -224,7 +224,11 @@ func ParseProxy(mapping map[string]any, options ...ProxyOption) (C.Proxy, error)
 		}
 		proxy, err = outbound.NewEasyTier(*easyTierOption)
 	default:
-		return nil, fmt.Errorf("unsupport proxy type: %s", proxyType)
+		parse, ok := outbound.LookupExternal(proxyType)
+		if !ok {
+			return nil, fmt.Errorf("unsupport proxy type: %s", proxyType)
+		}
+		proxy, err = parse(mapping, basicOption)
 	}
 
 	if err != nil {

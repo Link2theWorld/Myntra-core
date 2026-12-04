@@ -646,6 +646,65 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 
 			proxies = append(proxies, anytls)
 
+		case "naive+https", "naive+quic":
+			link, err := url.Parse(line)
+			if err != nil {
+				continue
+			}
+			server := link.Hostname()
+			if server == "" {
+				continue
+			}
+			portStr := link.Port()
+			if portStr == "" {
+				portStr = "443"
+			}
+			query := link.Query()
+			remarks := link.Fragment
+			if remarks == "" {
+				remarks = fmt.Sprintf("%s:%s", server, portStr)
+			}
+			naive := make(map[string]any, 12)
+			naive["name"] = uniqueName(names, remarks)
+			naive["type"] = "naive"
+			naive["server"] = server
+			naive["port"] = portStr
+			if link.User != nil {
+				naive["username"] = link.User.Username()
+				if password, ok := link.User.Password(); ok {
+					naive["password"] = password
+				}
+			}
+			if sni := query.Get("sni"); sni != "" {
+				naive["sni"] = sni
+			}
+			if scheme == "naive+quic" {
+				naive["quic"] = true
+				if cc := query.Get("congestion-control"); cc != "" {
+					naive["quic-congestion-control"] = cc
+				}
+			}
+			if concurrency := query.Get("insecure-concurrency"); concurrency != "" {
+				naive["insecure-concurrency"] = concurrency
+			}
+			if uot := query.Get("udp-over-tcp"); uot == "true" || uot == "1" {
+				naive["udp-over-tcp"] = true
+			}
+			if raw := query.Get("extra-headers"); raw != "" {
+				headers := make(map[string]any)
+				for _, header := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\r' || r == '\n' }) {
+					key, value, ok := strings.Cut(header, ":")
+					if ok && strings.TrimSpace(key) != "" {
+						headers[strings.TrimSpace(key)] = strings.TrimSpace(value)
+					}
+				}
+				if len(headers) > 0 {
+					naive["extra-headers"] = headers
+				}
+			}
+
+			proxies = append(proxies, naive)
+
 		case "mierus":
 			urlMieru, err := url.Parse(line)
 			if err != nil {

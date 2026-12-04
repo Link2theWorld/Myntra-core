@@ -428,3 +428,36 @@ func TestConvertsV2RayTrojanHTTPUpgrade(t *testing.T) {
 	_, err = adapter.ParseProxy(proxies[0])
 	assert.NoError(t, err)
 }
+
+func TestConvertsV2RayNaive(t *testing.T) {
+	links := "naive+https://user:p%40ss@example.com:8443?sni=front.example.com&udp-over-tcp=true&extra-headers=X-A%3A%201%0D%0AX-B%3A2#home\n" +
+		"naive+quic://u:p@example.org?congestion-control=bbr&insecure-concurrency=2"
+
+	proxies, err := ConvertsV2Ray([]byte(links))
+
+	assert.Nil(t, err)
+	assert.Equal(t, []map[string]any{
+		{
+			"name":          "home",
+			"type":          "naive",
+			"server":        "example.com",
+			"port":          "8443",
+			"username":      "user",
+			"password":      "p@ss",
+			"sni":           "front.example.com",
+			"udp-over-tcp":  true,
+			"extra-headers": map[string]any{"X-A": "1", "X-B": "2"},
+		},
+		{
+			"name":                    "example.org:443",
+			"type":                    "naive",
+			"server":                  "example.org",
+			"port":                    "443",
+			"username":                "u",
+			"password":                "p",
+			"quic":                    true,
+			"quic-congestion-control": "bbr",
+			"insecure-concurrency":    "2",
+		},
+	}, proxies)
+}
