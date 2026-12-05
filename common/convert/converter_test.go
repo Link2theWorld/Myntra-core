@@ -2,6 +2,7 @@ package convert_test
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/metacubex/mihomo/adapter"
@@ -460,4 +461,29 @@ func TestConvertsV2RayNaive(t *testing.T) {
 			"insecure-concurrency":    "2",
 		},
 	}, proxies)
+}
+
+func TestConvertsV2RayAvoidsNameSuffixCollisions(t *testing.T) {
+	for _, names := range [][]string{
+		{"Tokyo", "Tokyo-01", "Tokyo", "Tokyo"},
+		{"Tokyo", "Tokyo", "Tokyo-01", "Tokyo"},
+	} {
+		links := make([]string, 0, len(names))
+		for _, name := range names {
+			links = append(links, "naive+https://u:p@example.com#"+name)
+		}
+		proxies, err := ConvertsV2Ray([]byte(strings.Join(links, "\n")))
+		if !assert.NoError(t, err) || !assert.Len(t, proxies, len(names)) {
+			continue
+		}
+		assigned := make([]any, 0, len(proxies))
+		unique := make(map[any]struct{}, len(proxies))
+		for _, proxy := range proxies {
+			assigned = append(assigned, proxy["name"])
+			unique[proxy["name"]] = struct{}{}
+		}
+		assert.Equal(t, "Tokyo", assigned[0])
+		assert.Equal(t, "Tokyo-01", assigned[1])
+		assert.Len(t, unique, len(names), "assigned names: %v", assigned)
+	}
 }
