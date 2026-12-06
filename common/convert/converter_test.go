@@ -54,6 +54,19 @@ func TestConvertsV2Ray_hysteria2PortHopping(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestConvertsV2Ray_hysteria2IPv6PortHopping(t *testing.T) {
+	uri := "hy2://letmein@[2001:db8::1]:443,5000-6000/?sni=example.com#hop"
+	proxies, err := ConvertsV2Ray([]byte(uri))
+	if !assert.NoError(t, err) || !assert.Len(t, proxies, 1) {
+		return
+	}
+	assert.Equal(t, "2001:db8::1", proxies[0]["server"])
+	assert.Equal(t, "443", proxies[0]["port"])
+	assert.Equal(t, "443,5000-6000", proxies[0]["ports"])
+	_, err = adapter.ParseProxy(proxies[0])
+	assert.NoError(t, err)
+}
+
 func TestConvertsV2Ray_hysteria2RealmScheme(t *testing.T) {
 	uri := "hysteria2+realm://tok3n@rendezvous.example.com:8443/rid42?auth=letmein&stun=stun1:3478&stun=stun2:3478&sni=example.com#realm"
 	proxies, err := ConvertsV2Ray([]byte(uri))
