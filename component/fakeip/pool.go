@@ -187,7 +187,11 @@ func (p *Pool) restoreState() {
 
 		if offset, exist := s.GetByHost(offsetKey); exist {
 			if p.ipnet.Contains(offset) {
-				p.offset = offset
+				// a reserved address of this range (left by another range) is no usable cursor,
+				// so keep the default one; the entries kept in the store still need skipping
+				if p.allocates(offset) {
+					p.offset = offset
+				}
 				if marker, exist := s.GetByHost(skipOccupiedKey); exist {
 					p.skipOccupied = !marker.IsUnspecified()
 				}

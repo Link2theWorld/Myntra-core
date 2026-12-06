@@ -44,6 +44,31 @@ func TestFakeIPRestartKeepsWidenedRangeMappings(t *testing.T) {
 	}, "widen", "restart")
 }
 
+func TestFakeIPRestartRightAfterWideningKeepsMappings(t *testing.T) {
+	testPersistentFakeIP(t, func(phase string, load func(string), query func(string) string) {
+		const wider = "198.18.0.0/28"
+		const retained = "retained.example"
+		const retainedIP = "198.18.0.12"
+		if phase == "widen" {
+			load("198.18.0.8/29")
+			require.Equal(t, retainedIP, query(retained))
+			// stopping before the wider range hands anything out saves a cursor it never allocates
+			load(wider)
+			Shutdown()
+			return
+		}
+
+		load(wider)
+		for i := 4; i <= 11; i++ {
+			require.Equal(t, fmt.Sprintf("198.18.0.%d", i), query(fmt.Sprintf("new%d.example", i)))
+		}
+		require.Equal(t, "198.18.0.13", query("after-restart.example"))
+		host, found := resolver.FindHostByIP(netip.MustParseAddr(retainedIP))
+		require.True(t, found)
+		require.Equal(t, retained, host)
+	}, "widen", "restart")
+}
+
 func TestFakeIPRestartAfterNarrowingFullPool(t *testing.T) {
 	testPersistentFakeIP(t, func(phase string, load func(string), query func(string) string) {
 		const narrow = "198.18.0.8/29"
