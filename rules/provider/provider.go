@@ -193,9 +193,9 @@ func rulesParse(buf []byte, strategy ruleStrategy, format P.RuleFormat) (ruleStr
 			line = buf[s : i+1]
 			s = i + 1
 		} else {
-			s = len(buf)                                      // stop loop in next step
-			if firstLineLength == 0 && format == P.YamlRule { // no head or only one line body
-				return nil, ErrNoPayload
+			s = len(buf)
+			if firstLineLength == 0 && format == P.YamlRule {
+				break
 			}
 		}
 		var str string
@@ -259,6 +259,21 @@ func rulesParse(buf []byte, strategy ruleStrategy, format P.RuleFormat) (ruleStr
 		}
 
 		strategy.Insert(str)
+	}
+
+	if format == P.YamlRule && firstLineLength == 0 {
+		var full RulePayload
+		if err := yaml.Unmarshal(buf, &full); err == nil {
+			if full.Payload != nil {
+				return rulesParseInline(full.Payload, strategy), nil
+			}
+			if full.Rules != nil {
+				return rulesParseInline(full.Rules, strategy), nil
+			}
+		}
+		if len(buf) > 0 && buf[len(buf)-1] != '\n' {
+			return nil, ErrNoPayload
+		}
 	}
 
 	strategy.FinishInsert()
