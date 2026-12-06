@@ -24,14 +24,23 @@ type urlTestProviderProbe struct {
 func (p *urlTestProviderProbe) AliveForTestUrl(string) bool       { return true }
 func (p *urlTestProviderProbe) LastDelayForTestUrl(string) uint16 { return p.delay }
 
-func TestURLTestUsesReplacementForFirstProviderProxy(t *testing.T) {
+func TestURLTestKeepsReplacementWithinTolerance(t *testing.T) {
+	testURLTestProviderUpdate(t, 10002, 90)
+}
+
+func TestURLTestKeepsToleranceAfterProviderRefresh(t *testing.T) {
+	testURLTestProviderUpdate(t, 10001, 90)
+}
+
+func testURLTestProviderUpdate(t *testing.T, newFirstPort int, newSecondDelay uint16) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "proxies.json")
-	write := func(port int) {
+	write := func(firstPort, secondPort int) {
 		t.Helper()
 		data := fmt.Sprintf(`{"proxies":[
 			{"name":"first","type":"socks5","server":"127.0.0.1","port":%d},
-			{"name":"second","type":"socks5","server":"127.0.0.1","port":10003}
-		]}`, port)
+			{"name":"second","type":"socks5","server":"127.0.0.1","port":%d}
+		]}`, firstPort, secondPort)
 		require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
 	}
 	parse := func(data []byte) ([]C.Proxy, error) {
@@ -40,12 +49,19 @@ func TestURLTestUsesReplacementForFirstProviderProxy(t *testing.T) {
 			return nil, err
 		}
 		var proxies []C.Proxy
-		for i, item := range cfg.Proxies {
+		for _, item := range cfg.Proxies {
 			proxy, err := adapter.ParseProxy(item)
 			if err != nil {
 				return nil, err
 			}
-			proxies = append(proxies, &urlTestProviderProbe{Proxy: proxy, delay: 100 + 20*uint16(i)})
+			delay := uint16(100)
+			switch proxy.Addr() {
+			case "127.0.0.1:10003":
+				delay = 120
+			case "127.0.0.1:10004":
+				delay = newSecondDelay
+			}
+			proxies = append(proxies, &urlTestProviderProbe{Proxy: proxy, delay: delay})
 		}
 		return proxies, nil
 	}
@@ -54,7 +70,7 @@ func TestURLTestUsesReplacementForFirstProviderProxy(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, p.Close()) })
 
-	write(10001)
+	write(10001, 10003)
 	require.NoError(t, p.Update())
 	group, err := NewURLTest(
 		GroupCommonOption{Name: "auto", URL: "https://example.test/"},
@@ -64,11 +80,17 @@ func TestURLTestUsesReplacementForFirstProviderProxy(t *testing.T) {
 	)
 	require.NoError(t, err)
 	pick := func() C.Proxy { return group.Unwrap(&C.Metadata{}, true) }
-	require.Equal(t, "127.0.0.1:10001", pick().Addr())
+	original := pick()
+	require.Equal(t, "127.0.0.1:10001", original.Addr())
 
-	write(10002)
+	write(newFirstPort, 10004)
 	require.NoError(t, p.Update())
-	require.Equal(t, "127.0.0.1:10002", group.Proxies()[0].Addr())
+	replacement := group.Proxies()[0]
+	require.NotSame(t, original, replacement)
+	require.Equal(t, fmt.Sprintf("127.0.0.1:%d", newFirstPort), replacement.Addr())
 	group.fastSingle.Reset()
-	require.Equal(t, "127.0.0.1:10002", pick().Addr())
+	selected := pick()
+	require.Equal(t, "first", selected.Name())
+	require.Equal(t, replacement.Addr(), selected.Addr())
+	require.Same(t, replacement, selected)
 }
