@@ -570,7 +570,8 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 				// be valid base64 too; it usually decodes to bytes that are not text, but
 				// not always ("0406" is base64 for "Ӎ:"), so some stay ambiguous.
 				decoded := DecodeBase64([]byte(username))
-				if user, pass, ok := strings.Cut(string(decoded), ":"); ok && utf8.Valid(decoded) {
+				socksScheme := scheme == "socks" || scheme == "socks5" || scheme == "socks5h"
+				if user, pass, ok := strings.Cut(string(decoded), ":"); ok && (utf8.Valid(decoded) || (socksScheme && user != "" && pass != "")) {
 					username, password = user, pass
 				}
 			}

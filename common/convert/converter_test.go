@@ -541,6 +541,8 @@ func TestConvertsV2RayProxyUserinfo(t *testing.T) {
 		{"socks://" + base64.RawStdEncoding.EncodeToString([]byte("u:plain")) + "@example.com:1080", "u", "plain"},
 		// v2rayN escapes the '/' and '+' of the base64 it writes.
 		{"socks://dT4%2FOnA%2FPg@example.com:1080", "u>?", "p?>"},
+		{"socks://dTphYmP%2F@example.com:1080", "u", "abc\xff"},
+		{"socks5://dTphYmP%2F@example.com:1080", "u", "abc\xff"},
 		{"http://dTpw@example.com:8080", "u", "p"},
 		// Plain user names that are valid base64 but do not decode to text.
 		{"socks5://user@example.com:1080", "user", ""},
