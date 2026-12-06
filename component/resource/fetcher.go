@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metacubex/mihomo/common/atomic"
 	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/component/slowdown"
 	P "github.com/metacubex/mihomo/constant/provider"
@@ -27,7 +28,7 @@ type Fetcher[V any] struct {
 	name         string
 	vehicle      P.Vehicle
 	bundleFile   BundleFile
-	updatedAt    time.Time
+	updatedAt    atomic.TypedValue[time.Time]
 	hash         utils.HashType
 	parser       Parser[V]
 	interval     time.Duration
@@ -50,7 +51,7 @@ func (f *Fetcher[V]) VehicleType() P.VehicleType {
 }
 
 func (f *Fetcher[V]) UpdatedAt() time.Time {
-	return f.updatedAt
+	return f.updatedAt.Load()
 }
 
 func (f *Fetcher[V]) Initial() (V, error) {
@@ -59,7 +60,7 @@ func (f *Fetcher[V]) Initial() (V, error) {
 		if buf, err := os.ReadFile(f.vehicle.Path()); err == nil {
 			modTime := stat.ModTime()
 			contents, _, err := f.loadBuf(buf, utils.MakeHash(buf), false)
-			f.updatedAt = modTime // reset updatedAt to file's modTime
+			f.updatedAt.Store(modTime) // reset updatedAt to file's modTime
 
 			if err == nil {
 				err = f.startPullLoop(time.Since(modTime) > f.interval)
@@ -82,7 +83,7 @@ func (f *Fetcher[V]) Initial() (V, error) {
 				modTime = stat.ModTime()
 			}
 			contents, _, err := f.loadBuf(buf, utils.MakeHash(buf), true)
-			f.updatedAt = modTime // reset updatedAt to file's modTime
+			f.updatedAt.Store(modTime) // reset updatedAt to file's modTime
 
 			if err == nil {
 				log.Infoln("[Provider] %s extract successful from bundle file", f.Name())
@@ -136,7 +137,7 @@ func (f *Fetcher[V]) loadBuf(buf []byte, hash utils.HashType, updateFile bool) (
 		if updateFile {
 			_ = os.Chtimes(f.vehicle.Path(), now, now)
 		}
-		f.updatedAt = now
+		f.updatedAt.Store(now)
 		f.backoff.Reset() // no error, reset backoff
 		return lo.Empty[V](), true, nil
 	}
@@ -157,7 +158,7 @@ func (f *Fetcher[V]) loadBuf(buf []byte, hash utils.HashType, updateFile bool) (
 			return lo.Empty[V](), false, err
 		}
 	}
-	f.updatedAt = now
+	f.updatedAt.Store(now)
 	f.hash = hash
 
 	if f.onUpdate != nil {
@@ -176,7 +177,7 @@ func (f *Fetcher[V]) Close() error {
 }
 
 func (f *Fetcher[V]) pullLoop(forceUpdate bool) {
-	initialInterval := f.interval - time.Since(f.updatedAt)
+	initialInterval := f.interval - time.Since(f.UpdatedAt())
 	if initialInterval > f.interval {
 		initialInterval = f.interval
 	}
