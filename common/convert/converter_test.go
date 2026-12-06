@@ -425,9 +425,20 @@ func TestConvertsV2RayTrojanHTTPUpgrade(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, true, wsOpts["v2ray-http-upgrade"])
 	assert.Equal(t, "/up", wsOpts["path"])
+	assert.Equal(t, "cdn.example.com", wsOpts["headers"].(map[string]any)["Host"])
 
 	_, err = adapter.ParseProxy(proxies[0])
 	assert.NoError(t, err)
+}
+
+func TestConvertsV2RayTrojanWebsocketHost(t *testing.T) {
+	proxies, err := ConvertsV2Ray([]byte("trojan://secret@example.com:443?type=ws&host=cdn.example.com&sni=tls.example.com#trojan-ws"))
+	if !assert.NoError(t, err) || !assert.Len(t, proxies, 1) {
+		return
+	}
+	assert.Equal(t, "tls.example.com", proxies[0]["sni"])
+	wsOpts := proxies[0]["ws-opts"].(map[string]any)
+	assert.Equal(t, "cdn.example.com", wsOpts["headers"].(map[string]any)["Host"])
 }
 
 func TestConvertsV2RayNaive(t *testing.T) {
