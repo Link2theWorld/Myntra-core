@@ -266,35 +266,38 @@ func registerGeoUpdater(ctx context.Context) {
 	}
 
 	go func() {
-		ticker := time.NewTicker(time.Duration(updateInterval) * time.Hour)
+		interval := time.Duration(updateInterval) * time.Hour
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-
-		lastUpdate, err := getUpdateTime()
-		if err != nil {
-			log.Infoln("[GEO] Get GEO database update time error: %s", err.Error())
-			return
-		}
-
-		log.Infoln("[GEO] last update time %s", lastUpdate)
-		if lastUpdate.Add(time.Duration(updateInterval) * time.Hour).Before(time.Now()) {
-			log.Infoln("[GEO] Database has not been updated for %v, update now", time.Duration(updateInterval)*time.Hour)
-			if err := UpdateGeoDatabases(); err != nil {
-				log.Infoln("[GEO] Failed to update GEO database: %s", err.Error())
-				return
-			}
-		}
-
-		for {
-			select {
-			case <-ctx.Done():
-				log.Infoln("[GEO] Geo updater stopped")
-				return
-			case <-ticker.C:
-				log.Infoln("[GEO] updating database every %d hours", updateInterval)
-				if err := UpdateGeoDatabases(); err != nil {
-					log.Infoln("[GEO] Failed to update GEO database: %s", err.Error())
-				}
-			}
-		}
+		runGeoUpdater(ctx, ticker.C, interval, UpdateGeoDatabases)
 	}()
+}
+
+func runGeoUpdater(ctx context.Context, ticks <-chan time.Time, interval time.Duration, update func() error) {
+	lastUpdate, err := getUpdateTime()
+	if err != nil {
+		log.Infoln("[GEO] Get GEO database update time error: %s", err.Error())
+		return
+	}
+
+	log.Infoln("[GEO] last update time %s", lastUpdate)
+	if lastUpdate.Add(interval).Before(time.Now()) {
+		log.Infoln("[GEO] Database has not been updated for %v, update now", interval)
+		if err := update(); err != nil {
+			log.Infoln("[GEO] Failed to update GEO database: %s", err.Error())
+		}
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			log.Infoln("[GEO] Geo updater stopped")
+			return
+		case <-ticks:
+			log.Infoln("[GEO] updating database every %v", interval)
+			if err := update(); err != nil {
+				log.Infoln("[GEO] Failed to update GEO database: %s", err.Error())
+			}
+		}
+	}
 }
