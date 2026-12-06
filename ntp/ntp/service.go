@@ -32,6 +32,8 @@ func ReCreateNTPService(server string, interval time.Duration, dialerProxy strin
 	defer globalMu.Unlock()
 	if globalSrv != nil {
 		globalSrv.Stop()
+		globalSrv = nil
+		mihomoNtp.SetOffset(0)
 	}
 	if server == "" || interval <= 0 {
 		return
@@ -73,6 +75,11 @@ func (srv *Service) update() error {
 			}
 			continue
 		}
+		globalMu.Lock()
+		defer globalMu.Unlock()
+		if srv != globalSrv || srv.ctx.Err() != nil {
+			return nil
+		}
 		offset := response.ClockOffset
 		if offset > time.Duration(0) {
 			log.Infoln("System clock is ahead of NTP time by %s", offset)
@@ -96,7 +103,6 @@ func (srv *Service) update() error {
 }
 
 func (srv *Service) loopUpdate() {
-	defer mihomoNtp.SetOffset(0)
 	defer srv.ticker.Stop()
 	for {
 		err := srv.update()
