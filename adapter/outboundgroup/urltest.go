@@ -127,13 +127,9 @@ func (u *URLTest) fast(touch bool) C.Proxy {
 
 		fast := proxies[0]
 		minDelay := fast.LastDelayForTestUrl(u.testUrl)
-		var current C.Proxy
+		current := u.lastPick(proxies)
 
 		for _, proxy := range proxies {
-			if u.fastNode != nil && proxy.Name() == u.fastNode.Name() {
-				current = proxy
-			}
-
 			if !proxy.AliveForTestUrl(u.testUrl) {
 				continue
 			}
@@ -157,6 +153,30 @@ func (u *URLTest) fast(touch bool) C.Proxy {
 	}
 
 	return elm
+}
+
+// lastPick finds the previous pick in proxies: the same proxy while its
+// provider still lists it, else the one proxy a refresh put under its name.
+// Providers may share names, so a name held by several proxies matches none.
+func (u *URLTest) lastPick(proxies []C.Proxy) C.Proxy {
+	if u.fastNode == nil {
+		return nil
+	}
+	var renewed C.Proxy
+	named := 0
+	for _, proxy := range proxies {
+		if proxy == u.fastNode {
+			return proxy
+		}
+		if proxy.Name() == u.fastNode.Name() {
+			renewed = proxy
+			named++
+		}
+	}
+	if named != 1 {
+		return nil
+	}
+	return renewed
 }
 
 // SupportUDP implements C.ProxyAdapter
