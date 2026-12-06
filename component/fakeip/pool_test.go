@@ -11,6 +11,7 @@ import (
 
 	"github.com/metacubex/bbolt"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func createPools(options Options) ([]*Pool, string, error) {
@@ -237,6 +238,26 @@ func TestPool_CloneKeepsAllocationState(t *testing.T) {
 	host, ok := newPool.LookBack(foo)
 	assert.True(t, ok)
 	assert.Equal(t, "foo.com", host)
+}
+
+func TestPool_CloneDoesNotKeepAddressesFromOldRange(t *testing.T) {
+	old, err := New(Options{
+		IPNet: netip.MustParsePrefix("198.18.0.0/24"),
+		Size:  10,
+	})
+	require.NoError(t, err)
+	const host = "example.com"
+	oldIP := old.Lookup(host)
+
+	nextRange := netip.MustParsePrefix("198.19.0.0/24")
+	next, err := New(Options{IPNet: nextRange, Size: 10})
+	require.NoError(t, err)
+	next.CloneFrom(old)
+
+	ip := next.Lookup(host)
+	assert.True(t, nextRange.Contains(ip), "lookup returned %s outside %s", ip, nextRange)
+	_, ok := next.LookBack(oldIP)
+	assert.False(t, ok, "old address %s is still mapped", oldIP)
 }
 
 func TestPool_Error(t *testing.T) {

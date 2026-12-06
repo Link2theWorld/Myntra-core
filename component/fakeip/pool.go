@@ -88,6 +88,10 @@ func (p *Pool) IPNet() netip.Prefix {
 
 // CloneFrom clone cache from old pool
 func (p *Pool) CloneFrom(o *Pool) {
+	if p.first != o.first || p.last != o.last {
+		return
+	}
+
 	p.mux.Lock()
 	defer p.mux.Unlock()
 
@@ -95,11 +99,7 @@ func (p *Pool) CloneFrom(o *Pool) {
 	defer o.mux.Unlock()
 
 	o.store.CloneTo(p.store)
-
-	// the allocation state only matches the cloned entries if both pools cover the same range
-	if o.first == p.first && o.last == p.last {
-		p.offset, p.cycle = o.offset, o.cycle
-	}
+	p.offset, p.cycle = o.offset, o.cycle
 }
 
 func (p *Pool) get(host string) netip.Addr {
