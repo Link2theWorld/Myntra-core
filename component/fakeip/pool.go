@@ -191,6 +191,11 @@ func (p *Pool) restoreState() {
 				if marker, exist := s.GetByHost(skipOccupiedKey); exist {
 					p.skipOccupied = !marker.IsUnspecified()
 				}
+				// the range may have grown while stopped, and a pool that wrapped would
+				// then reuse addresses still mapped before it reaches the new free ones
+				if p.cycle {
+					p.skipOccupied = true
+				}
 			} else {
 				_ = p.FlushFakeIP()
 			}
