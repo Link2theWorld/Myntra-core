@@ -13,7 +13,7 @@ const fallbackTestTimeout = 5 * time.Second
 var defaultTestTimeout atomic.Int64
 
 func (pp *proxySetProvider) GetSubscriptionInfo() *SubscriptionInfo {
-	return pp.subscriptionInfo
+	return pp.subscriptionInfo.Load()
 }
 
 func SetDefaultTestTimeout(timeout time.Duration) {
