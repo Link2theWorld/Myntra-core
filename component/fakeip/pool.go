@@ -29,14 +29,15 @@ type store interface {
 
 // Pool is an implementation about fake ip generator without storage
 type Pool struct {
-	gateway netip.Addr
-	first   netip.Addr
-	last    netip.Addr
-	offset  netip.Addr
-	cycle   bool
-	mux     sync.Mutex
-	ipnet   netip.Prefix
-	store   store
+	gateway      netip.Addr
+	first        netip.Addr
+	last         netip.Addr
+	offset       netip.Addr
+	cycle        bool
+	skipOccupied bool
+	mux          sync.Mutex
+	ipnet        netip.Prefix
+	store        store
 }
 
 // Lookup return a fake ip with host
@@ -111,15 +112,33 @@ func (p *Pool) CloneFrom(o *Pool) {
 	// the allocation state only matches the cloned entries if both pools cover the same range
 	if o.first == p.first && o.last == p.last {
 		p.offset, p.cycle = o.offset, o.cycle
+		p.skipOccupied = o.skipOccupied
+	} else {
+		p.skipOccupied = true
 	}
 }
 
-func (p *Pool) get(host string) netip.Addr {
+func (p *Pool) advance() {
 	p.offset = p.offset.Next()
 
 	if !p.offset.Less(p.last) {
 		p.cycle = true
 		p.offset = p.first
+	}
+}
+
+func (p *Pool) get(host string) netip.Addr {
+	p.advance()
+
+	if p.skipOccupied {
+		start := p.offset
+		for p.store.Exist(p.offset) {
+			p.advance()
+			if p.offset == start {
+				p.skipOccupied = false
+				break
+			}
+		}
 	}
 
 	if p.cycle || p.store.Exist(p.offset) {
@@ -134,6 +153,7 @@ func (p *Pool) FlushFakeIP() error {
 	err := p.store.FlushFakeIP()
 	if err == nil {
 		p.cycle = false
+		p.skipOccupied = false
 		p.offset = p.first.Prev()
 	}
 	return err
