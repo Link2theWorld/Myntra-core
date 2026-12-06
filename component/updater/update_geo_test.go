@@ -21,7 +21,7 @@ func TestGeoUpdaterRetriesAfterInitialFailure(t *testing.T) {
 	require.NoError(t, os.WriteFile(C.Path.GeoIP(), nil, 0o600))
 	require.NoError(t, os.Chtimes(C.Path.GeoIP(), stale, stale))
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	ticks := make(chan time.Time, 1)
 	ticks <- time.Now()
