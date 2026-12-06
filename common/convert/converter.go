@@ -562,16 +562,12 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			if remarks == "" {
 				remarks = fmt.Sprintf("%s:%s", server, portStr)
 			}
-			encodeStr := link.User.String()
-			var username, password string
-			if encodeStr != "" {
-				decodeStr := string(DecodeBase64([]byte(encodeStr)))
-				splitStr := strings.Split(decodeStr, ":")
-
-				// todo: should use url.QueryUnescape ?
-				username = splitStr[0]
-				if len(splitStr) == 2 {
-					password = splitStr[1]
+			username := link.User.Username()
+			password, hasPassword := link.User.Password()
+			if !hasPassword && username != "" {
+				decoded := string(DecodeBase64([]byte(username)))
+				if user, pass, ok := strings.Cut(decoded, ":"); ok {
+					username, password = user, pass
 				}
 			}
 			socks := make(map[string]any, 10)

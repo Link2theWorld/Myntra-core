@@ -490,6 +490,25 @@ func TestConvertsV2RayAvoidsNameSuffixCollisions(t *testing.T) {
 	}
 }
 
+func TestConvertsV2RayProxyUserinfo(t *testing.T) {
+	for _, tt := range []struct {
+		link     string
+		username string
+		password string
+	}{
+		{"socks5://u:p:a@example.com:1080", "u", "p:a"},
+		{"https://u%40mail:p%3Aa%40ss@example.com:8080", "u@mail", "p:a@ss"},
+		{"socks://" + base64.StdEncoding.EncodeToString([]byte("u:p:a:")) + "@example.com:1080", "u", "p:a:"},
+		{"socks://" + base64.RawStdEncoding.EncodeToString([]byte("u:plain")) + "@example.com:1080", "u", "plain"},
+	} {
+		proxies, err := ConvertsV2Ray([]byte(tt.link))
+		if assert.NoError(t, err) && assert.Len(t, proxies, 1) {
+			assert.Equal(t, tt.username, proxies[0]["username"], tt.link)
+			assert.Equal(t, tt.password, proxies[0]["password"], tt.link)
+		}
+	}
+}
+
 func TestConvertsV2RayPrefersOriginalNames(t *testing.T) {
 	const prefix = "naive+https://u:p@example.com#"
 	for _, tt := range []struct {
