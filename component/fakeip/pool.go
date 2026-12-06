@@ -155,9 +155,9 @@ func (p *Pool) restoreState() {
 		}
 
 		if offset, exist := s.GetByHost(offsetKey); exist {
-			if p.ipnet.Contains(offset) {
+			if p.allocates(offset) {
 				p.offset = offset
-			} else {
+			} else if !p.ipnet.Contains(offset) {
 				_ = p.FlushFakeIP()
 			}
 		} else if s.Exist(p.first) {
