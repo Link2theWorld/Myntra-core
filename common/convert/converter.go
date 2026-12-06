@@ -784,13 +784,17 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 }
 
 func uniqueName(names map[string]int, name string) string {
-	if index, ok := names[name]; ok {
-		index++
-		names[name] = index
-		name = fmt.Sprintf("%s-%02d", name, index)
-	} else {
-		index = 0
-		names[name] = index
+	index, used := names[name]
+	if !used {
+		names[name] = 0
+		return name
 	}
-	return name
+	for index++; ; index++ {
+		candidate := fmt.Sprintf("%s-%02d", name, index)
+		if _, used := names[candidate]; !used {
+			names[name] = index
+			names[candidate] = 0
+			return candidate
+		}
+	}
 }
