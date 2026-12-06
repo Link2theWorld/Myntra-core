@@ -46,7 +46,9 @@ func (p *Pool) Lookup(host string) netip.Addr {
 
 	// RFC4343: DNS Case Insensitive, we SHOULD return result with all cases.
 	host = strings.ToLower(host)
-	if ip, exist := p.store.GetByHost(host); exist {
+	// A persistent store is shared by every pool, so it can still hold an address
+	// from a range used before; that one is no longer a fake IP here.
+	if ip, exist := p.store.GetByHost(host); exist && p.allocates(ip) {
 		return ip
 	}
 
@@ -86,8 +88,18 @@ func (p *Pool) IPNet() netip.Prefix {
 	return p.ipnet
 }
 
+// allocates reports whether ip is one this pool hands out.
+func (p *Pool) allocates(ip netip.Addr) bool {
+	return !ip.Less(p.first) && ip.Less(p.last)
+}
+
 // CloneFrom clone cache from old pool
 func (p *Pool) CloneFrom(o *Pool) {
+	// the old entries are only still fake IPs if the new range covers all of them
+	if o.first.Less(p.first) || p.last.Less(o.last) {
+		return
+	}
+
 	p.mux.Lock()
 	defer p.mux.Unlock()
 

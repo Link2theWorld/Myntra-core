@@ -11,6 +11,7 @@ import (
 
 	"github.com/metacubex/bbolt"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func createPools(options Options) ([]*Pool, string, error) {
@@ -237,6 +238,68 @@ func TestPool_CloneKeepsAllocationState(t *testing.T) {
 	host, ok := newPool.LookBack(foo)
 	assert.True(t, ok)
 	assert.Equal(t, "foo.com", host)
+}
+
+func TestPool_CloneDoesNotKeepAddressesFromOldRange(t *testing.T) {
+	old, err := New(Options{
+		IPNet: netip.MustParsePrefix("198.18.0.0/24"),
+		Size:  10,
+	})
+	require.NoError(t, err)
+	const host = "example.com"
+	oldIP := old.Lookup(host)
+
+	nextRange := netip.MustParsePrefix("198.19.0.0/24")
+	next, err := New(Options{IPNet: nextRange, Size: 10})
+	require.NoError(t, err)
+	next.CloneFrom(old)
+
+	ip := next.Lookup(host)
+	assert.True(t, nextRange.Contains(ip), "lookup returned %s outside %s", ip, nextRange)
+	_, ok := next.LookBack(oldIP)
+	assert.False(t, ok, "old address %s is still mapped", oldIP)
+}
+
+func TestPool_CloneKeepsAddressesInsideWiderRange(t *testing.T) {
+	old, err := New(Options{
+		IPNet: netip.MustParsePrefix("198.18.0.0/24"),
+		Size:  10,
+	})
+	require.NoError(t, err)
+	const host = "example.com"
+	ip := old.Lookup(host)
+
+	next, err := New(Options{IPNet: netip.MustParsePrefix("198.18.0.0/16"), Size: 10})
+	require.NoError(t, err)
+	next.CloneFrom(old)
+
+	got, ok := next.LookBack(ip)
+	assert.True(t, ok, "address %s from the narrower range was dropped", ip)
+	assert.Equal(t, host, got)
+	assert.Equal(t, ip, next.Lookup(host))
+}
+
+func TestPool_PersistentLookupSkipsAddressesFromOldRange(t *testing.T) {
+	old, tempfile, err := createCachefileStore(Options{
+		IPNet: netip.MustParsePrefix("198.18.0.0/24"),
+	})
+	require.NoError(t, err)
+	defer os.Remove(tempfile)
+	const host = "example.com"
+	oldIP := old.Lookup(host)
+
+	nextRange := netip.MustParsePrefix("198.19.0.0/24")
+	next, err := New(Options{IPNet: nextRange, Size: 10})
+	require.NoError(t, err)
+	next.store = old.store
+	next.CloneFrom(old)
+
+	ip := next.Lookup(host)
+	assert.True(t, nextRange.Contains(ip), "lookup returned %s outside %s", ip, nextRange)
+	assert.NotEqual(t, oldIP, ip)
+	got, ok := next.LookBack(ip)
+	assert.True(t, ok)
+	assert.Equal(t, host, got)
 }
 
 func TestPool_Error(t *testing.T) {
