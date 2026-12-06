@@ -2,6 +2,7 @@ package convert_test
 
 import (
 	"encoding/base64"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -537,6 +538,27 @@ func TestConvertsV2RayAvoidsNameSuffixCollisions(t *testing.T) {
 		}
 		assert.Equal(t, "Tokyo", assigned[0])
 		assert.Len(t, unique, len(names), "assigned names: %v", assigned)
+	}
+}
+
+func TestConvertsV2RayShadowsocksStandardUserinfo(t *testing.T) {
+	for _, tt := range []struct {
+		name, userinfo string
+	}{
+		{"unpadded", url.User(base64.RawStdEncoding.EncodeToString([]byte("aes-256-gcm:ab?x"))).String()},
+		{"padded with escaped newline", "YWVzLTI1Ni1n%0AY206YWI%2FeA=="},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			uri := "ss://" + tt.userinfo + "@example.com:8388#node"
+			proxies, err := ConvertsV2Ray([]byte(uri))
+			if !assert.NoError(t, err) || !assert.Len(t, proxies, 1) {
+				return
+			}
+			assert.Equal(t, "aes-256-gcm", proxies[0]["cipher"])
+			assert.Equal(t, "ab?x", proxies[0]["password"])
+			_, err = adapter.ParseProxy(proxies[0])
+			assert.NoError(t, err)
+		})
 	}
 }
 
