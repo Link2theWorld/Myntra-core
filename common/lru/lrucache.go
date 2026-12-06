@@ -198,8 +198,8 @@ func (c *LruCache[K, V]) CloneTo(n *LruCache[K, V]) {
 	n.cache = make(map[K]*list.Element[*entry[K, V]])
 
 	for e := c.lru.Front(); e != nil; e = e.Next() {
-		elm := e.Value
-		n.cache[elm.key] = n.lru.PushBack(elm)
+		elm := *e.Value
+		n.cache[elm.key] = n.lru.PushBack(&elm)
 	}
 }
 
