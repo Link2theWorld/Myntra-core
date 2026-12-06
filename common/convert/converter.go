@@ -19,7 +19,6 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 	rawLines := bytes.Split(data, []byte("\n"))
 
 	proxies := make([]map[string]any, 0, len(rawLines))
-	names := make(map[string]int, 200)
 
 	for _, raw := range rawLines {
 		line := strings.TrimRight(string(raw), " \r")
@@ -41,10 +40,9 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			}
 
 			query := urlHysteria.Query()
-			name := uniqueName(names, urlHysteria.Fragment)
 			hysteria := make(map[string]any, 20)
 
-			hysteria["name"] = name
+			hysteria["name"] = urlHysteria.Fragment
 			hysteria["type"] = scheme
 			hysteria["server"] = urlHysteria.Hostname()
 			hysteria["port"] = urlHysteria.Port()
@@ -78,10 +76,9 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			}
 
 			query := urlHysteria2.Query()
-			name := uniqueName(names, urlHysteria2.Fragment)
 			hysteria2 := make(map[string]any, 20)
 
-			hysteria2["name"] = name
+			hysteria2["name"] = urlHysteria2.Fragment
 			hysteria2["type"] = "hysteria2"
 			hysteria2["server"] = urlHysteria2.Hostname()
 			if port := urlHysteria2.Port(); port != "" {
@@ -128,7 +125,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			query := urlTUIC.Query()
 
 			tuic := make(map[string]any, 20)
-			tuic["name"] = uniqueName(names, urlTUIC.Fragment)
+			tuic["name"] = urlTUIC.Fragment
 			tuic["type"] = scheme
 			tuic["server"] = urlTUIC.Hostname()
 			tuic["port"] = urlTUIC.Port()
@@ -166,10 +163,9 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 
 			query := urlTrojan.Query()
 
-			name := uniqueName(names, urlTrojan.Fragment)
 			trojan := make(map[string]any, 20)
 
-			trojan["name"] = name
+			trojan["name"] = urlTrojan.Fragment
 			trojan["type"] = scheme
 			trojan["server"] = urlTrojan.Hostname()
 			trojan["port"] = urlTrojan.Port()
@@ -233,7 +229,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			}
 			query := urlVLess.Query()
 			vless := make(map[string]any, 20)
-			err = handleVShareLink(names, urlVLess, scheme, vless)
+			err = handleVShareLink(urlVLess, scheme, vless)
 			if err != nil {
 				log.Warnln("error:%s line:%s", err.Error(), line)
 				continue
@@ -258,7 +254,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 				}
 				query := urlVMess.Query()
 				vmess := make(map[string]any, 20)
-				err = handleVShareLink(names, urlVMess, scheme, vmess)
+				err = handleVShareLink(urlVMess, scheme, vmess)
 				if err != nil {
 					log.Warnln("error:%s line:%s", err.Error(), line)
 					continue
@@ -282,10 +278,9 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			if !ok {
 				continue
 			}
-			name := uniqueName(names, tempName)
 			vmess := make(map[string]any, 20)
 
-			vmess["name"] = name
+			vmess["name"] = tempName
 			vmess["type"] = scheme
 			vmess["server"] = values["add"]
 			vmess["port"] = values["port"]
@@ -411,7 +406,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 				continue
 			}
 
-			name := uniqueName(names, urlSS.Fragment)
+			name := urlSS.Fragment
 			port := urlSS.Port()
 
 			if port == "" {
@@ -524,14 +519,13 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			}
 
 			remarks := decodeUrlSafe(query.Get("remarks"))
-			name := uniqueName(names, remarks)
 
 			obfsParam := decodeUrlSafe(query.Get("obfsparam"))
 			protocolParam := decodeUrlSafe(query.Get("protoparam"))
 
 			ssr := make(map[string]any, 20)
 
-			ssr["name"] = name
+			ssr["name"] = remarks
 			ssr["type"] = scheme
 			ssr["server"] = host
 			ssr["port"] = port
@@ -568,7 +562,6 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			if remarks == "" {
 				remarks = fmt.Sprintf("%s:%s", server, portStr)
 			}
-			name := uniqueName(names, remarks)
 			encodeStr := link.User.String()
 			var username, password string
 			if encodeStr != "" {
@@ -582,7 +575,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 				}
 			}
 			socks := make(map[string]any, 10)
-			socks["name"] = name
+			socks["name"] = remarks
 			socks["type"] = func() string {
 				switch scheme {
 				case "socks", "socks5", "socks5h":
@@ -631,9 +624,8 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			if remarks == "" {
 				remarks = fmt.Sprintf("%s:%s", server, portStr)
 			}
-			name := uniqueName(names, remarks)
 			anytls := make(map[string]any, 10)
-			anytls["name"] = name
+			anytls["name"] = remarks
 			anytls["type"] = "anytls"
 			anytls["server"] = server
 			anytls["port"] = portStr
@@ -665,7 +657,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 				remarks = fmt.Sprintf("%s:%s", server, portStr)
 			}
 			naive := make(map[string]any, 12)
-			naive["name"] = uniqueName(names, remarks)
+			naive["name"] = remarks
 			naive["type"] = "naive"
 			naive["server"] = server
 			naive["port"] = portStr
@@ -740,10 +732,9 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 
 			for i, port := range portList {
 				protocol := protocolList[i]
-				name := uniqueName(names, fmt.Sprintf("%s:%s/%s", baseName, port, protocol))
 
 				mieru := make(map[string]any, 15)
-				mieru["name"] = name
+				mieru["name"] = fmt.Sprintf("%s:%s/%s", baseName, port, protocol)
 				mieru["type"] = "mieru"
 				mieru["server"] = server
 				mieru["transport"] = protocol
@@ -780,21 +771,30 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 		return nil, fmt.Errorf("convert v2ray subscribe error: format invalid")
 	}
 
+	uniquifyNames(proxies)
 	return proxies, nil
 }
 
-func uniqueName(names map[string]int, name string) string {
-	index, used := names[name]
-	if !used {
-		names[name] = 0
-		return name
+func uniquifyNames(proxies []map[string]any) {
+	nextSuffix := make(map[string]int, len(proxies))
+	for _, proxy := range proxies {
+		nextSuffix[proxy["name"].(string)] = 0
 	}
-	for index++; ; index++ {
-		candidate := fmt.Sprintf("%s-%02d", name, index)
-		if _, used := names[candidate]; !used {
-			names[name] = index
-			names[candidate] = 0
-			return candidate
+	for _, proxy := range proxies {
+		name := proxy["name"].(string)
+		suffix := nextSuffix[name]
+		if suffix == 0 {
+			nextSuffix[name] = 1
+			continue
+		}
+		for ; ; suffix++ {
+			candidate := fmt.Sprintf("%s-%02d", name, suffix)
+			if _, used := nextSuffix[candidate]; !used {
+				proxy["name"] = candidate
+				nextSuffix[name] = suffix + 1
+				nextSuffix[candidate] = 0
+				break
+			}
 		}
 	}
 }

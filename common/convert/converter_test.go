@@ -478,12 +478,56 @@ func TestConvertsV2RayAvoidsNameSuffixCollisions(t *testing.T) {
 		}
 		assigned := make([]any, 0, len(proxies))
 		unique := make(map[any]struct{}, len(proxies))
-		for _, proxy := range proxies {
+		for i, proxy := range proxies {
 			assigned = append(assigned, proxy["name"])
 			unique[proxy["name"]] = struct{}{}
+			if names[i] == "Tokyo-01" {
+				assert.Equal(t, "Tokyo-01", proxy["name"])
+			}
 		}
 		assert.Equal(t, "Tokyo", assigned[0])
-		assert.Equal(t, "Tokyo-01", assigned[1])
 		assert.Len(t, unique, len(names), "assigned names: %v", assigned)
+	}
+}
+
+func TestConvertsV2RayPrefersOriginalNames(t *testing.T) {
+	const prefix = "naive+https://u:p@example.com#"
+	for _, tt := range []struct {
+		label string
+		links []string
+		want  []string
+	}{
+		{
+			"original suffix last",
+			[]string{prefix + "Tokyo", prefix + "Tokyo", prefix + "Tokyo-01"},
+			[]string{"Tokyo", "Tokyo-02", "Tokyo-01"},
+		},
+		{
+			"original suffix first",
+			[]string{prefix + "Tokyo-01", prefix + "Tokyo", prefix + "Tokyo"},
+			[]string{"Tokyo-01", "Tokyo", "Tokyo-02"},
+		},
+		{
+			"uncontested suffix",
+			[]string{prefix + "Tokyo", prefix + "Tokyo"},
+			[]string{"Tokyo", "Tokyo-01"},
+		},
+		{
+			"skipped link cannot reserve a name",
+			[]string{prefix + "Tokyo", prefix + "Tokyo", "vless://id@example.com#Tokyo-01"},
+			[]string{"Tokyo", "Tokyo-01"},
+		},
+	} {
+		t.Run(tt.label, func(t *testing.T) {
+			proxies, err := ConvertsV2Ray([]byte(strings.Join(tt.links, "\n")))
+			if !assert.NoError(t, err) {
+				return
+			}
+			names := make([]string, 0, len(proxies))
+			for _, proxy := range proxies {
+				names = append(names, proxy["name"].(string))
+			}
+			assert.Equal(t, tt.want, names)
+		})
 	}
 }
