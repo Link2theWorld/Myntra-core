@@ -3,13 +3,59 @@ package provider
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outbound"
+	"github.com/metacubex/mihomo/component/resource"
 	C "github.com/metacubex/mihomo/constant"
 )
+
+func TestProviderUpdateDuringHealthCheck(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	path := filepath.Join(t.TempDir(), "proxies")
+	hc := NewHealthCheck(nil, server.URL, 1000, 0, true, nil)
+	p, err := NewProxySetProvider("p", 0, nil, func(data []byte) ([]C.Proxy, error) {
+		return directProxies(string(data)), nil
+	}, resource.NewFileVehicle(path), hc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+
+	update := func(name string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Update(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update("original")
+
+	start := make(chan struct{})
+	var checks sync.WaitGroup
+	checks.Add(1)
+	go func() {
+		defer checks.Done()
+		<-start
+		for i := 0; i < 20; i++ {
+			p.HealthCheck()
+		}
+	}()
+	defer checks.Wait()
+	close(start)
+	update("replacement")
+}
 
 func TestHealthCheckWithoutATimeoutWaitsTheDefault(t *testing.T) {
 	t.Cleanup(func() { defaultTestTimeout.Store(0) })

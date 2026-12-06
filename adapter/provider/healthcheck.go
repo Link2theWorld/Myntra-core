@@ -63,8 +63,16 @@ func (hc *HealthCheck) process() {
 }
 
 func (hc *HealthCheck) setProxies(proxies []C.Proxy) {
+	hc.mu.Lock()
+	defer hc.mu.Unlock()
 	hc.proxies = proxies
 	hc.version.Add(1)
+}
+
+func (hc *HealthCheck) proxySnapshot() ([]C.Proxy, uint32) {
+	hc.mu.Lock()
+	defer hc.mu.Unlock()
+	return hc.proxies, hc.version.Load()
 }
 
 func (hc *HealthCheck) registerHealthCheckTask(url string, expectedStatus utils.IntRanges[uint16], filter string, interval uint) {
@@ -123,7 +131,11 @@ func (hc *HealthCheck) touch() {
 }
 
 func (hc *HealthCheck) check() {
-	for len(hc.proxies) != 0 {
+	for {
+		proxies, _ := hc.proxySnapshot()
+		if len(proxies) == 0 {
+			return
+		}
 		// A round joined or cached from before the proxies were replaced tested
 		// proxies no group holds any more.
 		checked, _, _ := hc.singleDo.Do(hc.round)
@@ -135,8 +147,7 @@ func (hc *HealthCheck) check() {
 }
 
 func (hc *HealthCheck) round() (uint32, error) {
-	version := hc.version.Load()
-	proxies := hc.proxies
+	proxies, version := hc.proxySnapshot()
 	id := utils.NewUUIDV4().String()
 	log.Debugln("Start New Health Checking {%s}", id)
 	b := new(errgroup.Group)
