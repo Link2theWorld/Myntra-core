@@ -115,11 +115,9 @@ func (f *Fallback) findAliveProxy(touch bool) C.Proxy {
 			f.selected = ""
 			break
 		}
-		if f.selected != "" {
-			return proxies[0]
-		}
 	}
 
+	// a pin that is not in the list stays, so it applies again once that proxy is back
 	for _, proxy := range proxies {
 		if proxy.AliveForTestUrl(f.testUrl) {
 			return proxy
