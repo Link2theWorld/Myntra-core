@@ -161,6 +161,13 @@ func (h *HTTPVehicle) Read(ctx context.Context, oldHash utils.HashType) (buf []b
 	if err != nil {
 		return
 	}
+	if h.sizeLimit > 0 && int64(len(buf)) == h.sizeLimit {
+		if _, err := io.CopyN(io.Discard, resp.Body, 1); err == nil {
+			return nil, utils.HashType{}, errors.New("provider download exceeds size limit")
+		} else if err != io.EOF {
+			return nil, utils.HashType{}, err
+		}
+	}
 	hash = utils.MakeHash(buf)
 	if etag {
 		cachefile.Cache().SetETagWithHash(h.url, cachefile.EtagWithHash{
