@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	offsetKey = "key-offset-fake-ip"
-	cycleKey  = "key-cycle-fake-ip"
+	offsetKey       = "key-offset-fake-ip"
+	cycleKey        = "key-cycle-fake-ip"
+	skipOccupiedKey = "key-skip-occupied-fake-ip"
 )
 
 type store interface {
@@ -161,10 +162,18 @@ func (p *Pool) FlushFakeIP() error {
 
 func (p *Pool) StoreState() {
 	if s, ok := p.store.(*cachefileStore); ok {
+		p.mux.Lock()
+		defer p.mux.Unlock()
+
 		s.PutByHost(offsetKey, p.offset)
 		if p.cycle {
 			s.PutByHost(cycleKey, p.offset)
 		}
+		marker := netip.IPv4Unspecified()
+		if p.skipOccupied {
+			marker = p.first
+		}
+		s.PutByHost(skipOccupiedKey, marker)
 	}
 }
 
@@ -177,6 +186,9 @@ func (p *Pool) restoreState() {
 		if offset, exist := s.GetByHost(offsetKey); exist {
 			if p.ipnet.Contains(offset) {
 				p.offset = offset
+				if marker, exist := s.GetByHost(skipOccupiedKey); exist {
+					p.skipOccupied = !marker.IsUnspecified()
+				}
 			} else {
 				_ = p.FlushFakeIP()
 			}
