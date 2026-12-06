@@ -73,6 +73,32 @@ func TestConvertsV2Ray_hysteria2RealmScheme(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestConvertsV2RayHysteria2Userinfo(t *testing.T) {
+	for _, tt := range []struct {
+		link     string
+		password string
+	}{
+		{"hysteria2://p%40ss@example.com:443", "p@ss"},
+		{"hy2://user:pa%3Ass@example.com:443", "user:pa:ss"},
+		{"hysteria2://:p%2Fw@example.com:443", ":p/w"},
+	} {
+		proxies, err := ConvertsV2Ray([]byte(tt.link))
+		if assert.NoError(t, err) && assert.Len(t, proxies, 1) {
+			assert.Equal(t, tt.password, proxies[0]["password"], tt.link)
+		}
+	}
+
+	proxies, err := ConvertsV2Ray([]byte("hysteria2://example.com:443"))
+	if assert.NoError(t, err) && assert.Len(t, proxies, 1) {
+		assert.NotContains(t, proxies[0], "password")
+	}
+
+	proxies, err = ConvertsV2Ray([]byte("hysteria2+realm://t%2Fok:s%40lt@rendezvous.example.com/rid"))
+	if assert.NoError(t, err) && assert.Len(t, proxies, 1) {
+		assert.Equal(t, "t/ok:s@lt", proxies[0]["realm-opts"].(map[string]any)["token"])
+	}
+}
+
 func TestConvertsV2RayMieru(t *testing.T) {
 	mierusTest := "mierus://user:pass@1.2.3.4?handshake-mode=HANDSHAKE_NO_WAIT&mtu=1400&multiplexing=MULTIPLEXING_HIGH&port=6666&port=9998-9999&port=6489&port=4896&profile=default&protocol=TCP&protocol=TCP&protocol=UDP&protocol=UDP&traffic-pattern=CCoQARoECAEQCiIYCAMQASoIMDAwMTAyMDMqCDA0MDUwNjA3"
 
@@ -500,6 +526,12 @@ func TestConvertsV2RayProxyUserinfo(t *testing.T) {
 		{"https://u%40mail:p%3Aa%40ss@example.com:8080", "u@mail", "p:a@ss"},
 		{"socks://" + base64.StdEncoding.EncodeToString([]byte("u:p:a:")) + "@example.com:1080", "u", "p:a:"},
 		{"socks://" + base64.RawStdEncoding.EncodeToString([]byte("u:plain")) + "@example.com:1080", "u", "plain"},
+		// v2rayN escapes the '/' and '+' of the base64 it writes.
+		{"socks://dT4%2FOnA%2FPg@example.com:1080", "u>?", "p?>"},
+		{"http://dTpw@example.com:8080", "u", "p"},
+		// Plain user names that are valid base64.
+		{"socks5://user@example.com:1080", "user", ""},
+		{"socks5://1206@example.com:1080", "1206", ""},
 	} {
 		proxies, err := ConvertsV2Ray([]byte(tt.link))
 		if assert.NoError(t, err) && assert.Len(t, proxies, 1) {
