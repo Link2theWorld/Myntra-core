@@ -46,7 +46,7 @@ func decodeUrlSafe(data string) string {
 }
 
 func TryDecodeBase64(s string) (decoded []byte, err error) {
-	if len(s)%4 == 0 {
+	if strings.Contains(s, "=") {
 		if decoded, err = base64.StdEncoding.DecodeString(s); err == nil {
 			return
 		}
