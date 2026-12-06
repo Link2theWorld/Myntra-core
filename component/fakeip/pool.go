@@ -122,7 +122,9 @@ func (p *Pool) CloneFrom(o *Pool) {
 func (p *Pool) advance() {
 	p.offset = p.offset.Next()
 
-	if !p.offset.Less(p.last) {
+	if p.offset.Less(p.first) {
+		p.offset = p.first
+	} else if !p.offset.Less(p.last) {
 		p.cycle = true
 		p.offset = p.first
 	}
