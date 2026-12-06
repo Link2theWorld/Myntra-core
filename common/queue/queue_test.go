@@ -189,6 +189,38 @@ func TestQueueConcurrency(t *testing.T) {
 	assert.Equal(t, totalItems, consumedCount+remaining, "Total items should equal consumed items plus remaining items")
 }
 
+func TestQueueConcurrentPutLastAndPop(t *testing.T) {
+	const count = 1000
+	q := New[int](count)
+	start := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-start
+		for i := 1; i <= count; i++ {
+			q.Put(i)
+		}
+	}()
+
+	close(start)
+	previous := 0
+	for i := 0; i < count; i++ {
+		if last := q.Last(); last != 0 {
+			assert.Greater(t, last, previous)
+		}
+		if next := q.Pop(); next != 0 {
+			assert.Equal(t, previous+1, next)
+			previous = next
+		}
+	}
+	select {
+	case <-done:
+		assert.Equal(t, int64(count-previous), q.Len())
+	case <-time.After(5 * time.Second):
+		t.Fatal("queue producer did not finish")
+	}
+}
+
 // TestQueueWithDifferentTypes tests the Queue with different types
 func TestQueueWithDifferentTypes(t *testing.T) {
 	// Test with string type
