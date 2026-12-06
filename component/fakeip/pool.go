@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	offsetKey = "key-offset-fake-ip"
-	cycleKey  = "key-cycle-fake-ip"
+	offsetKey       = "key-offset-fake-ip"
+	cycleKey        = "key-cycle-fake-ip"
+	skipOccupiedKey = "key-skip-occupied-fake-ip"
 )
 
 type store interface {
@@ -29,14 +30,15 @@ type store interface {
 
 // Pool is an implementation about fake ip generator without storage
 type Pool struct {
-	gateway netip.Addr
-	first   netip.Addr
-	last    netip.Addr
-	offset  netip.Addr
-	cycle   bool
-	mux     sync.Mutex
-	ipnet   netip.Prefix
-	store   store
+	gateway      netip.Addr
+	first        netip.Addr
+	last         netip.Addr
+	offset       netip.Addr
+	cycle        bool
+	skipOccupied bool
+	mux          sync.Mutex
+	ipnet        netip.Prefix
+	store        store
 }
 
 // Lookup return a fake ip with host
@@ -111,15 +113,35 @@ func (p *Pool) CloneFrom(o *Pool) {
 	// the allocation state only matches the cloned entries if both pools cover the same range
 	if o.first == p.first && o.last == p.last {
 		p.offset, p.cycle = o.offset, o.cycle
+		p.skipOccupied = o.skipOccupied
+	} else {
+		p.skipOccupied = true
+	}
+}
+
+func (p *Pool) advance() {
+	p.offset = p.offset.Next()
+
+	if p.offset.Less(p.first) {
+		p.offset = p.first
+	} else if !p.offset.Less(p.last) {
+		p.cycle = true
+		p.offset = p.first
 	}
 }
 
 func (p *Pool) get(host string) netip.Addr {
-	p.offset = p.offset.Next()
+	p.advance()
 
-	if !p.offset.Less(p.last) {
-		p.cycle = true
-		p.offset = p.first
+	if p.skipOccupied {
+		start := p.offset
+		for p.store.Exist(p.offset) {
+			p.advance()
+			if p.offset == start {
+				p.skipOccupied = false
+				break
+			}
+		}
 	}
 
 	if p.cycle || p.store.Exist(p.offset) {
@@ -134,6 +156,7 @@ func (p *Pool) FlushFakeIP() error {
 	err := p.store.FlushFakeIP()
 	if err == nil {
 		p.cycle = false
+		p.skipOccupied = false
 		p.offset = p.first.Prev()
 	}
 	return err
@@ -141,10 +164,18 @@ func (p *Pool) FlushFakeIP() error {
 
 func (p *Pool) StoreState() {
 	if s, ok := p.store.(*cachefileStore); ok {
+		p.mux.Lock()
+		defer p.mux.Unlock()
+
 		s.PutByHost(offsetKey, p.offset)
 		if p.cycle {
 			s.PutByHost(cycleKey, p.offset)
 		}
+		marker := netip.IPv4Unspecified()
+		if p.skipOccupied {
+			marker = p.first
+		}
+		s.PutByHost(skipOccupiedKey, marker)
 	}
 }
 
@@ -157,6 +188,14 @@ func (p *Pool) restoreState() {
 		if offset, exist := s.GetByHost(offsetKey); exist {
 			if p.ipnet.Contains(offset) {
 				p.offset = offset
+				if marker, exist := s.GetByHost(skipOccupiedKey); exist {
+					p.skipOccupied = !marker.IsUnspecified()
+				}
+				// the range may have grown while stopped, and a pool that wrapped would
+				// then reuse addresses still mapped before it reaches the new free ones
+				if p.cycle {
+					p.skipOccupied = true
+				}
 			} else {
 				_ = p.FlushFakeIP()
 			}

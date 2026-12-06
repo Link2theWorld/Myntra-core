@@ -371,3 +371,27 @@ func TestPool_FlushMemoryCache(t *testing.T) {
 	assert.NotEqual(t, bar, next)
 	assert.Equal(t, baz, nero)
 }
+
+func TestPool_RestartIntoWiderRangeKeepsAddressesStillMapped(t *testing.T) {
+	old, tempfile, err := createCachefileStore(Options{
+		IPNet: netip.MustParsePrefix("198.18.0.8/29"),
+	})
+	require.NoError(t, err)
+	defer os.Remove(tempfile)
+	for _, host := range []string{"a.example", "b.example", "c.example", "d.example"} {
+		old.Lookup(host)
+	}
+	old.StoreState()
+
+	next, err := New(Options{IPNet: netip.MustParsePrefix("198.18.0.0/28"), Size: 10})
+	require.NoError(t, err)
+	next.store = old.store
+	next.restoreState()
+
+	b := next.Lookup("b.example")
+	ip := next.Lookup("new.example")
+	assert.NotEqual(t, b, ip)
+	host, ok := next.LookBack(b)
+	assert.True(t, ok)
+	assert.Equal(t, "b.example", host)
+}
