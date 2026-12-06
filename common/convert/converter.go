@@ -567,7 +567,8 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			password, hasPassword := link.User.Password()
 			if !hasPassword && username != "" {
 				// v2rayN puts base64("user:pass") in the user part. A plain user name can
-				// be valid base64 too, and then decodes to bytes that are not text.
+				// be valid base64 too; it usually decodes to bytes that are not text, but
+				// not always ("0406" is base64 for "Ӎ:"), so some stay ambiguous.
 				decoded := DecodeBase64([]byte(username))
 				if user, pass, ok := strings.Cut(string(decoded), ":"); ok && utf8.Valid(decoded) {
 					username, password = user, pass
