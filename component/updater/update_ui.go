@@ -127,6 +127,26 @@ func (u *UIUpdater) downloadUI() error {
 	if err != nil {
 		return fmt.Errorf("can't extract compressed file: %w", err)
 	}
+	hasFiles := false
+	err = filepath.WalkDir(tmpDir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			if path == tmpDir && os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if entry.Type().IsRegular() {
+			hasFiles = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("can't inspect extracted UI: %w", err)
+	}
+	if !hasFiles {
+		return errors.New("downloaded UI archive contains no files")
+	}
 
 	log.Debugln("cleanupFolder: %s", u.externalUIPath)
 	err = cleanup(u.externalUIPath) // cleanup files in dir don't remove dir itself
