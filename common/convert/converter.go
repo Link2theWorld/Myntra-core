@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/metacubex/mihomo/log"
 )
@@ -100,13 +101,13 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			hysteria2["down"] = query.Get("down")
 			hysteria2["up"] = query.Get("up")
 			if realmMode {
-				token, _ := url.PathUnescape(urlHysteria2.User.String())
+				token := userinfoText(urlHysteria2.User)
 				realmID, _ := url.PathUnescape(strings.TrimPrefix(urlHysteria2.EscapedPath(), "/"))
 				hysteria2["realm-opts"] = buildRealmOpts("https://"+urlHysteria2.Host, token, realmID, query["stun"])
 				if auth := query.Get("auth"); auth != "" {
 					hysteria2["password"] = auth
 				}
-			} else if auth := urlHysteria2.User.String(); auth != "" {
+			} else if auth := userinfoText(urlHysteria2.User); auth != "" {
 				hysteria2["password"] = auth
 			}
 
@@ -565,8 +566,11 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 			username := link.User.Username()
 			password, hasPassword := link.User.Password()
 			if !hasPassword && username != "" {
-				decoded := string(DecodeBase64([]byte(username)))
-				if user, pass, ok := strings.Cut(decoded, ":"); ok {
+				// v2rayN puts base64("user:pass") in the user part. A plain user name can
+				// be valid base64 too; it usually decodes to bytes that are not text, but
+				// not always ("0406" is base64 for "Ӎ:"), so some stay ambiguous.
+				decoded := DecodeBase64([]byte(username))
+				if user, pass, ok := strings.Cut(string(decoded), ":"); ok && utf8.Valid(decoded) {
 					username, password = user, pass
 				}
 			}
@@ -769,6 +773,16 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 
 	uniquifyNames(proxies)
 	return proxies, nil
+}
+
+// userinfoText is a link's user part with its escapes decoded: the user name, then
+// ":password" when there is one, as the official Hysteria client reads it.
+func userinfoText(user *url.Userinfo) string {
+	text := user.Username()
+	if password, ok := user.Password(); ok {
+		text += ":" + password
+	}
+	return text
 }
 
 func uniquifyNames(proxies []map[string]any) {
