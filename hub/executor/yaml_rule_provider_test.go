@@ -24,6 +24,8 @@ func TestFileRuleProviderLoadsYAMLFlowLists(t *testing.T) {
 		{"flow without final newline", "payload: [first.example, second.example]"},
 		{"flow with final newline", "payload: [first.example, second.example]\n"},
 		{"multiline flow", "rules: [\n  first.example,\n  second.example\n]\n"},
+		{"flow on next line", "payload:\n  [first.example, second.example]\n"},
+		{"multiline flow after comment", "rules:\n  # comment\n  [\n    first.example,\n    second.example\n  ]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(home, "rules.yaml"),

@@ -183,8 +183,10 @@ func rulesParse(buf []byte, strategy ruleStrategy, format P.RuleFormat) (ruleStr
 	firstLineBuffer := pool.GetBuffer()
 	defer pool.PutBuffer(firstLineBuffer)
 	firstLineLength := 0
+	firstPayloadLine := true
 
 	s := 0 // search start index
+scan:
 	for s < len(buf) {
 		// search buffer for a new line.
 		line := buf[s:]
@@ -219,6 +221,13 @@ func rulesParse(buf []byte, strategy ruleStrategy, format P.RuleFormat) (ruleStr
 			}
 			if trimLine[0] == '#' { // comment
 				continue
+			}
+			if firstLineLength > 0 && firstPayloadLine {
+				firstPayloadLine = false
+				if trimLine[0] == '[' {
+					firstLineLength = 0
+					break scan
+				}
 			}
 			firstLineBuffer.Write(line)
 			if firstLineLength == 0 { // find payload head
