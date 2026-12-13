@@ -1241,7 +1241,7 @@ func parseNameServer(servers []string, respectRules bool, preferH3 bool) ([]dns.
 				addr, err = hostWithDefaultPort(u.Host, "80")
 			}
 			if err == nil {
-				clearURL := url.URL{Scheme: u.Scheme, Host: addr, Path: u.Path, User: u.User}
+				clearURL := url.URL{Scheme: u.Scheme, Host: addr, Path: u.Path, User: u.User, RawQuery: u.RawQuery}
 				addr = clearURL.String()
 			}
 		case "quic":
