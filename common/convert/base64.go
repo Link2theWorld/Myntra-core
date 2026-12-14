@@ -3,6 +3,7 @@ package convert
 import (
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -66,11 +67,11 @@ func TryDecodeBase64(s string) (decoded []byte, err error) {
 
 // echConfigList returns a share link's ECH config list in the standard base64
 // that ech-opts reads. The official Hysteria 2 client accepts the standard and
-// URL alphabets, padded or not; an unescaped "+" reaches here as a space. A value
-// none of them decodes is left out, so the node and the rest of its
-// subscription still load, as they did before links carried ECH.
+// URL alphabets, padded or not. A value none of them decodes is left out, so
+// the node and the rest of its subscription still load, as they did before
+// links carried ECH.
 func echConfigList(value string) (string, bool) {
-	value = strings.ReplaceAll(strings.TrimSpace(value), " ", "+")
+	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", false
 	}
@@ -79,4 +80,22 @@ func echConfigList(value string) (string, bool) {
 		return "", false
 	}
 	return base64.StdEncoding.EncodeToString(list), true
+}
+
+// rawQueryValue returns the first value of key in rawQuery, keeping a literal
+// "+" that url.ParseQuery would read as a space: base64 carries "+", and links
+// often leave it unescaped.
+func rawQueryValue(rawQuery, key string) string {
+	for _, pair := range strings.Split(rawQuery, "&") {
+		name, value, _ := strings.Cut(pair, "=")
+		if name, err := url.PathUnescape(name); err != nil || name != key {
+			continue
+		}
+		value, err := url.PathUnescape(value)
+		if err != nil {
+			return ""
+		}
+		return value
+	}
+	return ""
 }
