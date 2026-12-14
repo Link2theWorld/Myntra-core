@@ -15,11 +15,13 @@ func (f dohRedirectTransport) RoundTrip(req *http.Request) (*http.Response, erro
 }
 
 func TestDoHRedirectReferer(t *testing.T) {
-	const endpoint = "https://resolver.test/dns-query?profile=example"
+	const endpoint = "https://resolver.test:443/dns-query?profile=example"
 	for _, tc := range []struct {
 		name, location, referer string
 	}{
 		{name: "same origin", location: "/new-query", referer: endpoint},
+		{name: "implicit default port", location: "https://resolver.test/new-query", referer: endpoint},
+		{name: "different host casing", location: "https://Resolver.test:443/new-query", referer: endpoint},
 		{name: "different host", location: "https://other.test/new-query"},
 		{name: "different port", location: "https://resolver.test:8443/new-query"},
 		{name: "different scheme", location: "http://resolver.test/new-query"},
