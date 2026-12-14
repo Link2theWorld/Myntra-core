@@ -628,3 +628,26 @@ func TestConvertsV2RayPrefersOriginalNames(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertsV2RayHysteria2ECHKeepsEveryByte(t *testing.T) {
+	for _, tt := range []struct {
+		query string
+		want  any
+	}{
+		{"ech=AAA+", map[string]any{"enable": true, "config": "AAA+"}},
+		{"ech=AAA%2B", map[string]any{"enable": true, "config": "AAA+"}},
+		{"sni=a.example&ech=AA+/&alpn=h3", map[string]any{"enable": true, "config": "AA+/"}},
+		{"ech=AAA-", map[string]any{"enable": true, "config": "AAA+"}},
+		{"ech=AA%20A", nil},
+	} {
+		link := "hysteria2://pw@example.com:443/?" + tt.query
+		proxies, err := ConvertsV2Ray([]byte(link))
+		if assert.NoError(t, err) && assert.Len(t, proxies, 1) {
+			if tt.want == nil {
+				assert.NotContains(t, proxies[0], "ech-opts", link)
+			} else {
+				assert.Equal(t, tt.want, proxies[0]["ech-opts"], link)
+			}
+		}
+	}
+}

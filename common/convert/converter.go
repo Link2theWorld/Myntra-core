@@ -97,7 +97,7 @@ func ConvertsV2Ray(buf []byte) ([]map[string]any, error) {
 				hysteria2["alpn"] = strings.Split(alpn, ",")
 			}
 			hysteria2["fingerprint"] = query.Get("pinSHA256")
-			if ech := query.Get("ech"); ech != "" {
+			if ech, ok := echConfigList(rawQueryValue(urlHysteria2.RawQuery, "ech")); ok {
 				hysteria2["ech-opts"] = map[string]any{"enable": true, "config": ech}
 			}
 			hysteria2["down"] = query.Get("down")
