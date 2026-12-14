@@ -379,6 +379,17 @@ func (doh *dnsOverHTTPS) createClient(ctx context.Context) (*http.Client, error)
 		Transport: transport,
 		Timeout:   DefaultTimeout,
 		Jar:       nil,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			previous := via[len(via)-1].URL
+			if req.URL.Scheme != previous.Scheme || req.URL.Host != previous.Host {
+				// The automatically generated Referer may contain private endpoint parameters and DNS data.
+				req.Header.Del("Referer")
+			}
+			return nil
+		},
 	}
 
 	doh.client = client
