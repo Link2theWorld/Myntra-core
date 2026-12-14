@@ -63,3 +63,20 @@ func TryDecodeBase64(s string) (decoded []byte, err error) {
 	}
 	return nil, fmt.Errorf("invalid base64-encoded string")
 }
+
+// echConfigList returns a share link's ECH config list in the standard base64
+// that ech-opts reads. The official Hysteria 2 client accepts the standard and
+// URL alphabets, padded or not; an unescaped "+" reaches here as a space. A value
+// none of them decodes is left out, so the node and the rest of its
+// subscription still load, as they did before links carried ECH.
+func echConfigList(value string) (string, bool) {
+	value = strings.ReplaceAll(strings.TrimSpace(value), " ", "+")
+	if value == "" {
+		return "", false
+	}
+	list, err := TryDecodeBase64(value)
+	if err != nil || len(list) == 0 {
+		return "", false
+	}
+	return base64.StdEncoding.EncodeToString(list), true
+}
