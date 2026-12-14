@@ -71,6 +71,8 @@ var _ dnsClient = (*dnsOverHTTPS)(nil)
 // newDoH returns the DNS-over-HTTPS Upstream.
 func newDoHClient(urlString string, r resolver.Resolver, preferH3 bool, params map[string]string, proxyAdapter C.ProxyAdapter, proxyName string) dnsClient {
 	u, _ := url.Parse(urlString)
+	displayURL := *u
+	displayURL.RawQuery = ""
 	httpVersions := DefaultHTTPVersions
 	if preferH3 {
 		httpVersions = append(httpVersions, C.HTTPVersion3)
@@ -82,7 +84,7 @@ func newDoHClient(urlString string, r resolver.Resolver, preferH3 bool, params m
 
 	doh := &dnsOverHTTPS{
 		url:    u,
-		addr:   u.String(),
+		addr:   displayURL.String(),
 		dialer: newDNSDialer(r, proxyAdapter, proxyName),
 		quicConfig: &quic.Config{
 			KeepAlivePeriod: QUICKeepAlivePeriod,
@@ -215,23 +217,31 @@ func (doh *dnsOverHTTPS) exchangeHTTPS(ctx context.Context, client *http.Client,
 	}
 
 	requestUrl := *doh.url // don't modify origin url
-	requestUrl.RawQuery = fmt.Sprintf("dns=%s", base64.RawURLEncoding.EncodeToString(buf))
+	query := requestUrl.Query()
+	query.Set("dns", base64.RawURLEncoding.EncodeToString(buf))
+	requestUrl.RawQuery = query.Encode()
 	httpReq, err := http.NewRequestWithContext(ctx, method, requestUrl.String(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("creating http request to %s: %w", doh.url, err)
+		return nil, fmt.Errorf("creating http request to %s: %w", doh.addr, err)
 	}
 
 	httpReq.Header.Set("Accept", "application/dns-message")
 	httpReq.Header.Set("User-Agent", "")
 	httpResp, err := client.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("requesting %s: %w", doh.url, err)
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			safeErr := *urlErr
+			safeErr.URL = doh.addr
+			err = &safeErr
+		}
+		return nil, fmt.Errorf("requesting %s: %w", doh.addr, err)
 	}
 	defer httpResp.Body.Close()
 
 	body, err := io.ReadAll(httpResp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", doh.url, err)
+		return nil, fmt.Errorf("reading %s: %w", doh.addr, err)
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
@@ -240,7 +250,7 @@ func (doh *dnsOverHTTPS) exchangeHTTPS(ctx context.Context, client *http.Client,
 				"expected status %d, got %d from %s",
 				http.StatusOK,
 				httpResp.StatusCode,
-				doh.url,
+				doh.addr,
 			)
 	}
 
@@ -249,7 +259,7 @@ func (doh *dnsOverHTTPS) exchangeHTTPS(ctx context.Context, client *http.Client,
 	if err != nil {
 		return nil, fmt.Errorf(
 			"unpacking response from %s: body is %s: %w",
-			doh.url,
+			doh.addr,
 			body,
 			err,
 		)
@@ -362,7 +372,7 @@ func (doh *dnsOverHTTPS) getClient(ctx context.Context) (c *http.Client, isCache
 func (doh *dnsOverHTTPS) createClient(ctx context.Context) (*http.Client, error) {
 	transport, err := doh.createTransport(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("[%s] initializing http transport: %w", doh.url.String(), err)
+		return nil, fmt.Errorf("[%s] initializing http transport: %w", doh.addr, err)
 	}
 
 	client := &http.Client{
@@ -424,12 +434,12 @@ func (doh *dnsOverHTTPS) createTransport(ctx context.Context) (t http.RoundTripp
 		// upstream.
 		transportH3, err := doh.createTransportH3(ctx, tlsConfig)
 		if err == nil {
-			log.Debugln("[%s] using HTTP/3 for this upstream: QUIC was faster", doh.url.String())
+			log.Debugln("[%s] using HTTP/3 for this upstream: QUIC was faster", doh.addr)
 			return transportH3, nil
 		}
 	}
 
-	log.Debugln("[%s] using HTTP/2 for this upstream: %v", doh.url.String(), err)
+	log.Debugln("[%s] using HTTP/2 for this upstream: %v", doh.addr, err)
 
 	if !doh.supportsHTTP() {
 		return nil, errors.New("HTTP1/1 and HTTP2 are not supported by this upstream")
