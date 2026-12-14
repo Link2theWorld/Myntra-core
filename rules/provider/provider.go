@@ -177,6 +177,9 @@ func rulesParse(buf []byte, strategy ruleStrategy, format P.RuleFormat) (ruleStr
 	if format == P.MrsRule {
 		return rulesMrsParse(buf, strategy)
 	}
+	if format == P.TextRule {
+		buf = bytes.TrimPrefix(buf, []byte("\uFEFF"))
+	}
 
 	schema := &RulePayload{}
 
