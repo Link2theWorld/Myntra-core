@@ -379,11 +379,44 @@ func (doh *dnsOverHTTPS) createClient(ctx context.Context) (*http.Client, error)
 		Transport: transport,
 		Timeout:   DefaultTimeout,
 		Jar:       nil,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			previous := via[len(via)-1].URL
+			if req.URL.Scheme != previous.Scheme || dohRedirectAuthority(req.URL) != dohRedirectAuthority(previous) {
+				// The automatically generated Referer may contain private endpoint parameters and DNS data.
+				req.Header.Del("Referer")
+			}
+			return nil
+		},
 	}
 
 	doh.client = client
 
 	return doh.client, nil
+}
+
+func dohRedirectAuthority(u *url.URL) string {
+	host := []byte(u.Hostname())
+	for i, c := range host {
+		if c == '%' { // An IPv6 zone is case-sensitive.
+			break
+		}
+		if c >= 'A' && c <= 'Z' {
+			host[i] = c + ('a' - 'A')
+		}
+	}
+	port := u.Port()
+	if port == "" {
+		switch u.Scheme {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(string(host), port)
 }
 
 // createTransport initializes an HTTP transport that will be used specifically
